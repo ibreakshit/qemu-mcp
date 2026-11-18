@@ -162,12 +162,15 @@ def qemu_mouse_move(name: str, x: float, y: float, coordinate_mode: str = 'pixel
 
 
 @tool()
-def qemu_mouse_click(name: str, button: str = 'left', x: float | None = None, y: float | None = None, state: str = 'click', count: int = 1, coordinate_mode: str = 'pixels') -> dict[str, Any]:
-    """Click/double-click or hold/release left/right/middle. Optional coordinates require x and y.
+def qemu_mouse_click(name: str, button: str = 'left', x: float | None = None, y: float | None = None, state: str = 'click', count: int = 1, coordinate_mode: str = 'pixels', start_x: float | None = None, start_y: float | None = None) -> dict[str, Any]:
+    """Click/double-click or hold/release left/right/middle. With x and y, move along a paced straight line first.
 
+    Provide the current cursor position as start_x and start_y when the attachment
+    has no known position or after external mouse input. Both pairs use the same
+    coordinate mode. Omit x and y to click in place.
     count is 1 or 2 for clicks; press/release require count=1. Pixels are the default.
     """
-    return controller.mouse_click(name, button, x, y, state, count, coordinate_mode)
+    return controller.mouse_click(name, button, x, y, state, count, coordinate_mode, start_x, start_y)
 
 
 @tool()

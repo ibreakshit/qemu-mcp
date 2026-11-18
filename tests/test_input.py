@@ -129,6 +129,57 @@ def test_double_click_has_two_distinct_transitions(controller, host):
     assert [event['data']['down'] for event in host.domain.events] == [True, False, True, False]
 
 
+@pytest.mark.parametrize('explicit_start', [False, True])
+def test_positioned_click_travels_straight_before_press(controller, host, monkeypatch, explicit_start):
+    controller.attach('windows')
+    if not explicit_start:
+        controller.mouse_move('windows', 0, 0)
+        host.domain.events.clear()
+
+    sleeps = []
+    monkeypatch.setattr(time, 'sleep', sleeps.append)
+    if explicit_start:
+        controller.mouse_click('windows', x=1, y=1, start_x=0, start_y=0, coordinate_mode='normalized')
+    else:
+        controller.mouse_click('windows', x=99, y=49)
+
+    *motion, press, release = host.domain.events
+    assert len(motion) >= 8
+    assert all(event['type'] == 'abs' for event in motion)
+    xs = [event['data']['value'] for event in motion[::2]]
+    ys = [event['data']['value'] for event in motion[1::2]]
+    assert xs == ys == sorted(xs)
+    assert 0 < xs[0] < 32767
+    assert xs[-1] == 32767
+    assert all(delay > 0 for delay in sleeps[:len(xs)])
+    assert sum(sleeps[:len(xs)]) >= 0.08
+    assert press['data'] == {'button': 'left', 'down': True}
+    assert release['data'] == {'button': 'left', 'down': False}
+
+
+def test_positioned_click_with_unknown_start_sends_no_input(controller, host):
+    controller.attach('windows')
+    with pytest.raises(ValueError, match='start_x and start_y'):
+        controller.mouse_click('windows', x=99, y=49)
+    assert host.domain.events == []
+
+
+def test_positioned_click_requires_new_origin_after_uncertain_motion(controller, host, monkeypatch):
+    controller.attach('windows')
+    controller.mouse_move('windows', 0, 0)
+    host.domain.events.clear()
+    monkeypatch.setattr(time, 'sleep', lambda seconds: None)
+    host.domain.fail_input = True
+
+    with pytest.raises(RuntimeError, match='not replayed'):
+        controller.mouse_click('windows', x=99, y=49)
+    assert all(event['type'] == 'abs' for event in host.domain.events)
+    host.domain.events.clear()
+    with pytest.raises(ValueError, match='start_x and start_y'):
+        controller.mouse_click('windows', x=99, y=49)
+    assert host.domain.events == []
+
+
 @pytest.mark.parametrize('delay_ms', [0, 5, 35])
 def test_keyboard_transitions_are_paced_across_text_keys_and_cleanup(controller, host, keyboard_clock, delay_ms):
     controller.attach('windows')

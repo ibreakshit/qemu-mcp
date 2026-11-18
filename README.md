@@ -55,7 +55,7 @@ Stopped guests can attach for power management. `qemu_start` starts an existing 
 | `qemu_key(name, combo, state='click')` | Chords such as `ctrl-alt-f1` or `rightalt`; press, release or click |
 | `qemu_release_all(name)` | Release keys/buttons held by this attachment |
 | `qemu_mouse_move(name, x, y, coordinate_mode='pixels')` | Absolute pointer movement |
-| `qemu_mouse_click(name, button='left', x=None, y=None, state='click', count=1, coordinate_mode='pixels')` | Click/double-click or press/release, with optional coordinate pair |
+| `qemu_mouse_click(name, button='left', x=None, y=None, state='click', count=1, coordinate_mode='pixels', start_x=None, start_y=None)` | Follow a paced straight line to the destination, then click, double-click, press or release |
 | `qemu_mouse_scroll(name, delta_y, delta_x=0)` | Signed integer wheel steps; positive down/right, up to 100 per axis |
 | `qemu_mouse_drag(name, start_x, start_y, end_x, end_y, button='left', duration_ms=500, coordinate_mode='pixels')` | Serialized move, press, interpolated movement and final release |
 
@@ -68,6 +68,8 @@ The default coordinate mode is native screenshot pixels: `0 <= x <= width-1` and
 Text is validated in full before sending any keys. Only physical ANSI US positions are mapped; Windows or the guest owns keyboard layout and IME. There is no automatic layout change, Unicode injection or clipboard. Every keyboard press and release is spaced by at least 20 ms per domain, including modifiers, cleanup and consecutive tool calls; chords release in reverse order. `delay_ms` accepts 0..1000 (default 35) as an additional inter-character pause and cannot bypass this floor. `characters_sent` counts characters whose input events the transport accepted, with `guest_text_verified=false`; no typed content is echoed. Inspect screenshots and application counts to verify focus and delivery. The floor addresses observed USB-keyboard loss in the tested Windows guest; arbitrary guest load can still delay or lose input.
 
 Use `rightalt`, `ralt`, `alt_r` or `altgr` for QEMU's right Alt key. `right-alt` retains its chord delimiter meaning (Right arrow plus left Alt). Right Ctrl aliases are `rightctrl`/`rctrl`/`ctrl_r`, and right Shift aliases are `rightshift`/`rshift`/`shift_r`. In the tested Windows Korean IME, focus the editor first, toggle with `rightalt`, type two-set physical keys and commit composition with space or Enter, then toggle back to English. Clicking the taskbar IME control followed by an editor click can reset the mode in this guest; the controller does not change language automatically.
+
+If the attachment has no known pointer position, or you moved the pointer in a viewer, pass its current coordinates as `start_x` and `start_y` in the same mode as the destination. Otherwise, the attachment reuses the position it tracked at the current display size. Omit `x` and `y` to click at the current position.
 
 Mouse buttons are left/right/middle; click count is 1 or 2, held states require 1. Drag duration is 0..10000 ms.
 

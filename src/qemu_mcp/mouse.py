@@ -29,3 +29,9 @@ def move_events(x: float, y: float) -> list[dict[str, Any]]:
     bounded_number(x, 'x', 0, 1)
     bounded_number(y, 'y', 0, 1)
     return [{'type': 'abs', 'data': {'axis': axis, 'value': round(value * 32767)}} for axis, value in [('x', x), ('y', y)]]
+
+
+def interpolate(start: tuple[float, float], end: tuple[float, float], progress: float) -> tuple[float, float]:
+    if progress == 1:
+        return end
+    return start[0] + (end[0] - start[0]) * progress, start[1] + (end[1] - start[1]) * progress

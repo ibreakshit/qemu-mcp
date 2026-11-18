@@ -1,6 +1,7 @@
 """UUID attachments and serialized whole actions on existing libvirt domains."""
 from __future__ import annotations
 
+import math
 import threading
 import time
 from contextlib import contextmanager
@@ -12,6 +13,16 @@ from .backend import LibvirtBackend, Screenshot
 from .control import CLICK_GAP_S, KEY_EVENT_INTERVAL_MS, KEY_HOLD_S, InputState, bounded_number, integer
 from .screen import StabilityTracker
 
+_POINTER_UPDATE_HZ = 60
+_CLICK_MOVE_MIN_S = 0.10
+_CLICK_MOVE_PEAK_PIXELS_PER_S = 1800
+
+
+@dataclass(frozen=True)
+class PointerPosition:
+    coordinates: tuple[float, float]
+    display_size: tuple[int, int]
+
 
 @dataclass
 class Attachment:
@@ -19,6 +30,7 @@ class Attachment:
     inputs: InputState
     lock: Any = field(default_factory=threading.RLock)
     active: bool = True
+    pointer: PointerPosition | None = None
 
 
 class Controller:
@@ -102,7 +114,8 @@ class Controller:
         self.backend.close()
 
     def power(self, name: str, action: str) -> dict[str, Any]:
-        with self._action(name) as (_, domain):
+        with self._action(name) as (attached, domain):
+            attached.pointer = None
             self.backend.power(domain, action)
             return {**self.backend.identity(domain), 'requested': action, 'attached': True}
 
@@ -169,17 +182,36 @@ class Controller:
             attached.inputs.release_all(domain)
         return {'inputs_released': True}
 
-    def _position(self, domain: Any, x: float, y: float, mode: str) -> tuple[float, float]:
-        frame = self.backend.capture(domain)
-        return mouse.coordinates(x, y, frame.width, frame.height, mode)
+    def _move_pointer(self, attached: Attachment, domain: Any, position: tuple[float, float], display_size: tuple[int, int]) -> None:
+        # Delivery failures can leave the cursor at either position.
+        attached.pointer = None
+        self.backend.input(domain, mouse.move_events(*position))
+        attached.pointer = PointerPosition(position, display_size)
 
     def mouse_move(self, name: str, x: float, y: float, coordinate_mode: str = 'pixels') -> dict[str, bool]:
-        with self._action(name, cleanup=True) as (_, domain):
-            position = self._position(domain, x, y, coordinate_mode)
-            self.backend.input(domain, mouse.move_events(*position))
+        with self._action(name, cleanup=True) as (attached, domain):
+            frame = self.backend.capture(domain)
+            position = mouse.coordinates(x, y, frame.width, frame.height, coordinate_mode)
+            self._move_pointer(attached, domain, position, (frame.width, frame.height))
         return {'moved': True}
 
-    def mouse_click(self, name: str, button: str = 'left', x: float | None = None, y: float | None = None, state: str = 'click', count: int = 1, coordinate_mode: str = 'pixels') -> dict[str, Any]:
+    def _move_to_click(self, attached: Attachment, domain: Any, start: tuple[float, float], end: tuple[float, float], display_size: tuple[int, int]) -> None:
+        if start == end:
+            attached.pointer = PointerPosition(end, display_size)
+            return
+        width, height = display_size
+        distance = math.hypot((end[0] - start[0]) * (width - 1), (end[1] - start[1]) * (height - 1))
+        # Smoothstep accelerates and decelerates along the line. Its peak
+        # speed is 1.5 times the average, which sets the travel time.
+        duration = max(_CLICK_MOVE_MIN_S, 1.5 * distance / _CLICK_MOVE_PEAK_PIXELS_PER_S)
+        steps = math.ceil(duration * _POINTER_UPDATE_HZ)
+        for step in range(1, steps + 1):
+            time.sleep(duration / steps)
+            fraction = step / steps
+            progress = fraction * fraction * (3 - 2 * fraction)
+            self._move_pointer(attached, domain, mouse.interpolate(start, end, progress), display_size)
+
+    def mouse_click(self, name: str, button: str = 'left', x: float | None = None, y: float | None = None, state: str = 'click', count: int = 1, coordinate_mode: str = 'pixels', start_x: float | None = None, start_y: float | None = None) -> dict[str, Any]:
         mouse.validate_button(button)
         self._validate_state(state)
         integer(count, 'count', 1, 2)
@@ -187,17 +219,29 @@ class Controller:
             raise ValueError('Held button states require count=1')
         if (x is None) != (y is None):
             raise ValueError('Provide both x and y, or neither')
+        if (start_x is None) != (start_y is None) or (start_x is not None and x is None):
+            raise ValueError('Provide both start_x and start_y with a destination')
         if coordinate_mode not in ('pixels', 'normalized'):
             raise ValueError('coordinate_mode must be pixels or normalized')
         with self._action(name, cleanup=True) as (attached, domain):
+            if state == 'click' and ('btn', button) in attached.inputs.held:
+                raise ValueError('Button already held. Release it before clicking.')
             if x is not None and y is not None:
-                position = self._position(domain, x, y, coordinate_mode)
-                self.backend.input(domain, mouse.move_events(*position))
+                frame = self.backend.capture(domain)
+                display_size = (frame.width, frame.height)
+                end = mouse.coordinates(x, y, *display_size, coordinate_mode)
+                if attached.pointer is not None and attached.pointer.display_size != display_size:
+                    attached.pointer = None
+                if start_x is not None and start_y is not None:
+                    start = mouse.coordinates(start_x, start_y, *display_size, coordinate_mode)
+                elif attached.pointer is not None:
+                    start = attached.pointer.coordinates
+                else:
+                    raise ValueError('Cursor position is unknown. Provide its current start_x and start_y in the selected coordinate mode.')
+                self._move_to_click(attached, domain, start, end, display_size)
             if state == 'release':
                 attached.inputs.release(domain, 'btn', button)
             else:
-                if state == 'click' and ('btn', button) in attached.inputs.held:
-                    raise ValueError('Button already held. Release it before clicking.')
                 for index in range(count):
                     attached.inputs.press(domain, 'btn', button)
                     if state == 'click':
@@ -227,14 +271,15 @@ class Controller:
             end = mouse.coordinates(end_x, end_y, frame.width, frame.height, coordinate_mode)
             if ('btn', button) in attached.inputs.held:
                 raise ValueError('Button already held. Release it before dragging.')
-            self.backend.input(domain, mouse.move_events(*start))
+            display_size = (frame.width, frame.height)
+            self._move_pointer(attached, domain, start, display_size)
             try:
                 attached.inputs.press(domain, 'btn', button)
                 steps = max(1, round(duration_ms / 20))
                 for step in range(1, steps + 1):
                     time.sleep(duration_ms / 1000 / steps)
-                    position = tuple(a + (b - a) * step / steps for a, b in zip(start, end))
-                    self.backend.input(domain, mouse.move_events(*position))
+                    position = mouse.interpolate(start, end, step / steps)
+                    self._move_pointer(attached, domain, position, display_size)
             finally:
                 attached.inputs.release(domain, 'btn', button)
         return {'dragged': True}
