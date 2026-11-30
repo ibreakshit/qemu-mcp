@@ -1,7 +1,6 @@
 """UUID attachments and serialized whole actions on existing libvirt domains."""
 from __future__ import annotations
 
-import math
 import threading
 import time
 from contextlib import contextmanager
@@ -12,11 +11,6 @@ from . import keys, mouse
 from .backend import LibvirtBackend, Screenshot
 from .control import CLICK_GAP_S, KEY_EVENT_INTERVAL_MS, KEY_HOLD_S, InputState, bounded_number, integer
 from .screen import StabilityTracker
-
-_POINTER_UPDATE_HZ = 60
-_CLICK_MOVE_MIN_S = 0.10
-_CLICK_MOVE_PEAK_PIXELS_PER_S = 1800
-
 
 @dataclass(frozen=True)
 class PointerPosition:
@@ -199,17 +193,9 @@ class Controller:
         if start == end:
             attached.pointer = PointerPosition(end, display_size)
             return
-        width, height = display_size
-        distance = math.hypot((end[0] - start[0]) * (width - 1), (end[1] - start[1]) * (height - 1))
-        # Smoothstep accelerates and decelerates along the line. Its peak
-        # speed is 1.5 times the average, which sets the travel time.
-        duration = max(_CLICK_MOVE_MIN_S, 1.5 * distance / _CLICK_MOVE_PEAK_PIXELS_PER_S)
-        steps = math.ceil(duration * _POINTER_UPDATE_HZ)
-        for step in range(1, steps + 1):
-            time.sleep(duration / steps)
-            fraction = step / steps
-            progress = fraction * fraction * (3 - 2 * fraction)
-            self._move_pointer(attached, domain, mouse.interpolate(start, end, progress), display_size)
+        for delay, position in mouse.click_path(start, end, display_size):
+            time.sleep(delay)
+            self._move_pointer(attached, domain, position, display_size)
 
     def mouse_click(self, name: str, button: str = 'left', x: float | None = None, y: float | None = None, state: str = 'click', count: int = 1, coordinate_mode: str = 'pixels', start_x: float | None = None, start_y: float | None = None) -> dict[str, Any]:
         mouse.validate_button(button)

@@ -1,6 +1,8 @@
 import math
+import random
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -130,7 +132,7 @@ def test_double_click_has_two_distinct_transitions(controller, host):
 
 
 @pytest.mark.parametrize('explicit_start', [False, True])
-def test_positioned_click_travels_straight_before_press(controller, host, monkeypatch, explicit_start):
+def test_positioned_click_follows_a_paced_curve_before_press(controller, host, monkeypatch, explicit_start):
     controller.attach('windows')
     if not explicit_start:
         controller.mouse_move('windows', 0, 0)
@@ -148,11 +150,53 @@ def test_positioned_click_travels_straight_before_press(controller, host, monkey
     assert all(event['type'] == 'abs' for event in motion)
     xs = [event['data']['value'] for event in motion[::2]]
     ys = [event['data']['value'] for event in motion[1::2]]
-    assert xs == ys == sorted(xs)
+    assert xs == sorted(xs)
+    assert ys == sorted(ys)
+    assert any(abs(x - y) > 500 for x, y in zip(xs, ys))
     assert 0 < xs[0] < 32767
-    assert xs[-1] == 32767
+    assert (xs[-1], ys[-1]) == (32767, 32767)
     assert all(delay > 0 for delay in sleeps[:len(xs)])
     assert sum(sleeps[:len(xs)]) >= 0.08
+    assert press['data'] == {'button': 'left', 'down': True}
+    assert release['data'] == {'button': 'left', 'down': False}
+
+
+def test_positioned_click_curves_inward_from_display_edge(controller, host, monkeypatch):
+    controller.attach('windows')
+    monkeypatch.setattr(time, 'sleep', lambda seconds: None)
+    controller.mouse_click('windows', x=99, y=0, start_x=0, start_y=0)
+
+    motion = host.domain.events[:-2]
+    ys = [event['data']['value'] for event in motion[1::2]]
+    assert any(y > 0 for y in ys[:-1])
+    assert ys[-1] == 0
+
+
+@pytest.mark.parametrize('target_x,angle_draw,waypoint_x', [
+    (800, 0.0, 860),  # Overshoot
+    (800, 0.5, 740),  # Undershoot
+    (980, 0.0, None),  # Waypoint would be off-screen
+    (500, 0.0, None),  # Distance does not exceed the threshold
+])
+def test_positioned_click_corrects_from_an_in_bounds_waypoint(
+    controller, host, monkeypatch, target_x, angle_draw, waypoint_x,
+):
+    controller.attach('windows')
+    monkeypatch.setattr(controller.backend, 'capture', lambda domain: SimpleNamespace(width=1001, height=601))
+    monkeypatch.setattr(time, 'sleep', lambda seconds: None)
+    draws = iter((angle_draw, 0.25))
+    monkeypatch.setattr(random, 'random', lambda: next(draws))
+
+    controller.mouse_click('windows', x=target_x, y=300, start_x=0, start_y=300)
+
+    *motion, press, release = host.domain.events
+    assert all(event['type'] == 'abs' and 0 <= event['data']['value'] <= 32767 for event in motion)
+    positions = [(x['data']['value'], y['data']['value']) for x, y in zip(motion[::2], motion[1::2])]
+    assert positions[-1] == (round(target_x / 1000 * 32767), round(0.5 * 32767))
+    if waypoint_x is None:
+        assert max(x for x, _ in positions) == positions[-1][0]
+    else:
+        assert (round(waypoint_x / 1000 * 32767), positions[-1][1]) in positions[:-1]
     assert press['data'] == {'button': 'left', 'down': True}
     assert release['data'] == {'button': 'left', 'down': False}
 

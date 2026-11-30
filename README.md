@@ -55,7 +55,7 @@ Stopped guests can attach for power management. `qemu_start` starts an existing 
 | `qemu_key(name, combo, state='click')` | Chords such as `ctrl-alt-f1` or `rightalt`; press, release or click |
 | `qemu_release_all(name)` | Release keys/buttons held by this attachment |
 | `qemu_mouse_move(name, x, y, coordinate_mode='pixels')` | Absolute pointer movement |
-| `qemu_mouse_click(name, button='left', x=None, y=None, state='click', count=1, coordinate_mode='pixels', start_x=None, start_y=None)` | Follow a paced straight line to the destination, then click, double-click, press or release |
+| `qemu_mouse_click(name, button='left', x=None, y=None, state='click', count=1, coordinate_mode='pixels', start_x=None, start_y=None)` | Follow a paced Bézier curve to the destination, then click, double-click, press or release |
 | `qemu_mouse_scroll(name, delta_y, delta_x=0)` | Signed integer wheel steps; positive down/right, up to 100 per axis |
 | `qemu_mouse_drag(name, start_x, start_y, end_x, end_y, button='left', duration_ms=500, coordinate_mode='pixels')` | Serialized move, press, interpolated movement and final release |
 
