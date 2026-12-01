@@ -65,9 +65,9 @@ def _split_combo(raw: str) -> list[str]:
     """Split on "-", treating "--" as an escaped literal "-" token.
 
     "-" is both the part delimiter and a key that can appear in a combo
-    (e.g. "ctrl+-" for zoom-out), so a plain split() can't tell "ctrl-alt"
-    apart from a combo containing a literal dash. "--" resolves that:
-    "ctrl--" is ctrl + literal "-", "ctrl---alt" is ctrl + "-" + alt.
+    (e.g. "ctrl--" for zoom-out). Two dashes encode the literal key.
+    "ctrl---alt" is ctrl + "-" + alt. A stray leading or trailing delimiter
+    is invalid.
     """
     parts = []
     buf = ""
@@ -81,6 +81,8 @@ def _split_combo(raw: str) -> list[str]:
                 parts.append("-")
                 i += 2
                 continue
+            if (not buf and not parts) or i == n - 1:
+                raise ValueError("stray '-' delimiter in key combo")
             if buf:
                 parts.append(buf)
                 buf = ""

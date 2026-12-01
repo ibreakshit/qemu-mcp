@@ -117,7 +117,6 @@ def test_char_to_keys_rejects_non_single_char(ch):
         ("--", ["minus"]),  # "--" is an escaped literal "-" key
         ("ctrl--", ["ctrl", "minus"]),  # ctrl + literal "-" (e.g. zoom out)
         ("ctrl---alt", ["ctrl", "minus", "alt"]),  # literal "-" mid-combo
-        ("shift---", ["shift", "minus"]),  # trailing lone "-" is ignored
     ],
 )
 def test_parse_combo_good_cases(combo, expected):
