@@ -1,8 +1,8 @@
-# Backlog
+# Historical prototype backlog
 
-Real, finishable improvements — the daily agent picks ONE and ships it end-to-end.
-Rules: check items off when done, add follow-ups you discover, never do two at once,
-smallest-reviewable-change wins.
+These entries record the original direct-QEMU prototype, including its completed work and proposed follow-ups. Tool names, source paths and test counts below refer to that prototype.
+
+See the [README](README.md#how-this-fork-differs-from-upstream) for the current libvirt fork and the [test-drive notes](docs/testing/mvp-deferred-issues.md) for its remaining limitations.
 
 ## Features
 - [x] `qemu_mouse` tool — QMP `input-send-event` absolute pointer move + click (guests with mouse support become fully drivable) — added `src/qemu_mcp/mouse.py` (`move_events`/`click_events`, pure functions building the QMP event list from x/y fractions of screen width/height in 0.0-1.0, scaled to QEMU's fixed 0..32767 absolute-pointer axis range) and a `qemu_mouse(name, x, y, button=None)` tool in `server.py` that calls `input-send-event` with those events. Documented in the README tools table. Verified: `ruff check`, `python -m compileall src`, and all 182 tests pass (7 new `tests/test_mouse.py` cases covering axis scaling/clamping and button validation, plus the stdio handshake now asserting `qemu_mouse` is in the registered tool list). Not verified: an actual guest cursor moving/clicking under real QEMU (needs a GUI guest with an absolute pointer device and a local boot test — no QEMU in this environment).

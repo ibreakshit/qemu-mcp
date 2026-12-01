@@ -10,13 +10,13 @@ under [Unreleased]; superseded prototype work is retained separately below.
 
 ### Added
 
-- Existing local libvirt domain discovery and UUID-based attachment, status,
+- Existing libvirt domain discovery and UUID-based attachment, status,
   start, graceful shutdown/reboot and explicit force-stop tools.
 - Primary-display PNG capture with dimensions and screen-stability reporting.
 - Explicit keyboard and mouse tools, including held-input release, pixel or
   normalized pointer coordinates, scrolling and dragging.
 - `qemu-credential` CLI for metadata-only 1Password item/field discovery and
-  delivery of a selected field through the existing guest keyboard path.
+  delivery through physical keyboard input or an enrolled on-screen keyboard.
   Configuration limits it to `Agents` and `Shared Vault` and VM aliases bound
   to UUIDs; optional Secret Service keyring authentication supports a service account.
 
@@ -27,11 +27,14 @@ under [Unreleased]; superseded prototype work is retained separately below.
   does not access libvirt's private QMP socket or change guest devices.
 - Attachments retain UUID identity across renames and connection recovery.
   Detach and server exit release input best-effort without powering off guests.
+- Positioned clicks follow a Ghost Cursor-inspired Bézier path at a nominal
+  60 Hz. Long moves can use an in-bounds waypoint and a tighter correction
+  leg before the click.
 - Keyboard input uses physical ANSI US positions and a minimum 20 ms interval
   between events; tool results report transport acceptance, not verified guest text.
 - Screenshots never wake a sleeping display. Screen waits report settled/timeout,
   black-image detection and `readiness="unknown"`, rather than OS readiness.
-- CI runs on Ubuntu only across Python 3.10-3.13, with ruff, strict mypy,
+- CI runs on Ubuntu only across Python 3.10-3.14, with Ruff, strict mypy,
   fake-libvirt unit tests and a real stdio MCP handshake; it requires no live guest.
 - Package version remains 0.1.0 despite the intentional interface break.
 
@@ -41,6 +44,8 @@ under [Unreleased]; superseded prototype work is retained separately below.
   domain within one controller instance, release held input best-effort on errors
   and never replay uncertain input.
 - Graceful lifecycle requests report actual current state without a forced fallback.
+- Key combos reject dangling delimiters and retain the double-dash escape
+  for the Minus key.
 - Credential delivery validates the full value as printable US ASCII, excludes
   archived or out-of-scope items, and reports fixed JSON errors without values or
   upstream diagnostics. It rejects ambiguous fields and multiple-OTP selection.
@@ -50,6 +55,14 @@ under [Unreleased]; superseded prototype work is retained separately below.
 - Prototype VM creation/boot, QEMU-version, serial, snapshot and raw-QMP tools,
   plus the old combined mouse and stop APIs. See the current tool table in
   [README.md](README.md) for supported replacements.
+
+## Local deployment changes
+
+These changes are available in the development deployment and pending publication in the source branch:
+
+- The MCP server and credential CLI accept `qemu+tls://HOST/system` using the local user's libvirt TLS credentials.
+- Positioned clicks use a nominal 90 Hz update rate.
+- `qemu-credential type --slow` adds a 60 ms pause after each key transition and a 150 ms gap between characters.
 
 ## Historical prototype (superseded)
 

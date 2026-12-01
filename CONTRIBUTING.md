@@ -1,6 +1,8 @@
 # Contributing
 
-Use Python 3.10+ on Linux. Install distribution libvirt development packages (`libvirt-dev`, `pkg-config`, `python3-dev` on Debian/Ubuntu), then:
+This fork develops and tests the controller for existing libvirt domains. See the [fork and upstream comparison](README.md#how-this-fork-differs-from-upstream) for the scope of each project.
+
+Use Python 3.10+ on Linux. CI covers Python 3.10 through 3.14 on Ubuntu. Install distribution libvirt development packages (`libvirt-dev`, `pkg-config`, `python3-dev` on Debian/Ubuntu), then:
 
 ```sh
 python -m venv .venv
@@ -21,6 +23,6 @@ python tests/smoke_test.py --name Windows --output screenshot.png
 
 This lists, attaches, reads status, captures resolution/screens and detaches. It performs no power or snapshot operations. Add `--exercise-input` only when you intend to send Shift and move the pointer to the top-left. Screenshots never wake a sleeping display automatically. The script is guarded so ordinary pytest collection never runs live actions.
 
-Use `QEMU_MCP_LIBVIRT_URI=qemu:///session` when testing session domains; the default is `qemu:///system`. Keep virt-manager open during live acceptance to check viewer coexistence. Verify the guest layout/IME before expecting typed ANSI US positions to produce particular text.
+The default is `qemu:///system`. Set `QEMU_MCP_LIBVIRT_URI=qemu:///session` for session domains. Keep virt-manager open during live acceptance to check viewer coexistence. Verify the guest layout/IME before expecting typed ANSI US positions to produce particular text.
 
-Record non-blocking limitations for review after the first test drive in `docs/testing/mvp-deferred-issues.md`. Do not add guest creation, private-QMP socket access, snapshots, serial, guest-agent or clipboard features to this MVP.
+Record known limitations and live acceptance findings in [the test-drive notes](docs/testing/mvp-deferred-issues.md).
