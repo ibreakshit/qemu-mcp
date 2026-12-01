@@ -38,6 +38,7 @@ async def test_instructive_errors_reach_the_agent():
         assert result.is_error
         assert 'ANSI US' in result.content[0].text
         assert 'secret' not in result.content[0].text
+        assert '☃' not in result.content[0].text
 
 
 @pytest.mark.anyio
@@ -48,4 +49,3 @@ async def test_key_tool_rejects_dangling_delimiters_before_attachment():
             result = await session.call_tool('qemu_key', {'name': 'unattached', 'combo': combo})
             assert result.is_error
             assert 'Invalid key combo' in result.content[0].text
-        assert '☃' not in result.content[0].text
